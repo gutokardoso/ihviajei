@@ -749,6 +749,13 @@ async function api(req,res,url){
   if(p.startsWith('/api/admin/')&&!rateLimit(req,res,'api-admin',180,15*60*1000))return;
   try{
     let m;
+    if(p==='/api/admin/whatsapp-center'&&req.method==='GET'){
+      const u=requireUser(req,res);if(!u)return;if(u.role!=='admin')return json(res,403,{error:'Acesso restrito.'});
+      const secret=process.env.WA_BRIDGE_IHVIAJEI_SECRET||'';if(secret.length<32)return json(res,503,{error:'Central de atendimento ainda não habilitada.'});
+      const payload=Buffer.from(JSON.stringify({iss:'ihviajei',aud:'whatsapp-center',sub:'1',name:'Ih, viajei!',jti:crypto.randomBytes(24).toString('base64url'),exp:Math.floor(Date.now()/1000)+90})).toString('base64url');
+      const signature=crypto.createHmac('sha256',secret).update(payload).digest('base64url');
+      res.writeHead(303,{Location:'https://publicia.com.br/whatsapp-center.html#'+payload+'.'+signature,'Cache-Control':'no-store','Referrer-Policy':'no-referrer'});return res.end();
+    }
     if(p==='/api/health') return json(res,200,{ok:true,version:'v168',database:USING_POSTGRES?'postgres':'sqlite',uptime_seconds:Math.floor((Date.now()-OBS.startedAt)/1000)});
     if(p==='/api/admin/operations'&&req.method==='GET'){const u=requireUser(req,res);if(!u)return;if(u.role!=='admin')return json(res,403,{error:'Acesso restrito.'});return json(res,200,{ok:true,version:'v168',database:{current:USING_POSTGRES?'postgres':'sqlite',postgres_configured:Boolean(process.env.DATABASE_URL),migration_ready:true},observability:{...obsSnapshot(),backup:OBS.backup}});}
     if(p==='/api/notifications'&&req.method==='GET'){const u=requireUser(req,res);if(!u)return;const rows=db.prepare('SELECT id,trip_id,type,title,message,target_tab,is_read,created_at FROM notifications WHERE user_id=? ORDER BY id DESC LIMIT 80').all(u.id);const unread=db.prepare('SELECT COUNT(*) n FROM notifications WHERE user_id=? AND is_read=0').get(u.id).n;return json(res,200,{rows,unread});}
